@@ -411,6 +411,34 @@ Backtesten använder dagens bolagslista, så bolag som försvunnit sedan 2018 (k
 ./venv/bin/python overlevnad.py --utmapp /srv/storage/aktiedata
 ```
 
+## Branschprov: säger branschkollegornas rapporter något om bolagets egen rapport?
+
+`branschprov.py` tar varje rapport och tittar 10 handelsdagar före den: hur reagerade kursen när branschkollegorna (samma Yahoo-bransch, eller sektor om branschen har färre än 5 bolag) rapporterade de senaste 45 dagarna? Rapporterna delas i fem grupper efter kollegornas snittreaktion, och för varje grupp mäts avkastningen mot marknaden om man köpt 10 dagar före rapporten och sålt dagen efter, och hur ofta bolaget slog analytikernas vinstförväntan. Sex krav bestämda i förväg (2026-12-03). Använder samma sparade 10-årskurser som `insideranalys.py --ar 10` och sektor/bransch från senaste nyckeltalsfilen.
+
+```
+./venv/bin/python branschprov.py --utmapp /srv/storage/aktiedata
+```
+
+Resultat: `analys/branschprov_DATUM.md/.html` och `analys/branschhandelser.csv`.
+
+## Volymprov: går aktier bättre efter en dag med ovanligt hög omsättning?
+
+`volymprov.py` letar upp dagar då en aktie omsatte minst 3 gånger sin normala nivå (medianen de 60 dagarna innan), i aktier med minst 5 MSEK per dag och utan spik de 20 dagarna innan. Köp räknas till stängningen dagen efter (du ser spiken på kvällen) och mäts mot marknaden 5, 20 och 60 handelsdagar senare. Uppdelat efter om kursen steg eller föll på spikdagen (varje affär har både köpare och säljare – kursen visar vem som hade bråttom), spikens storlek, rapportdag eller vanlig dag, aktiens likviditet och år för år. Sex krav bestämda i förväg (2026-12-02); klarar "uppgång på hög omsättning" alla sex är det värt att bygga som strategi. Använder samma sparade 10-årskurser som `insideranalys.py --ar 10`.
+
+```
+./venv/bin/python volymprov.py --utmapp /srv/storage/aktiedata
+```
+
+Resultat: `analys/volymprov_DATUM.md/.html` och `analys/volymhandelser.csv`.
+
+## Trendprov: Mebane Fabers trendfilter på indexfonden
+
+`trendprov.py` prövar regeln: sista handelsdagen varje månad, ligger index över snittet av de 10 senaste månadernas slutkurser – ha pengarna i indexfonden; ligger det under – i räntefond. Jämförs med att bara äga fonden, så långt bakåt som Yahoo har Stockholmsbörsens index. Visar också grannreglerna 8 och 12 månader, de stora krascherna (IT-kraschen, finanskrisen, corona, 2022) och år för år. Tre krav bestämda i förväg: minst 10 pe mindre största nedgång, högst 1 pe lägre avkastning per år, och att grannreglerna också ger det mindre fallet.
+
+```bash
+./venv/bin/python trendprov.py --utmapp /srv/storage/aktiedata
+```
+
 ## Indexprov: index som kärna, guldstjärnorna som tillägg
 
 `indexprov.py` jämför Insider 30 med samma strategi där oanvända pengar ligger i en indexfond (OMXSPI + 3 % utdelning − 0,2 % avgift per år, ungefär som Avanza Sweden eller LF Sverige Index), bara indexfonden, och blandningar som 80 % fond + 20 % guldstjärnepott. Tre krav bestämda i förväg: slå Insider 30 med kontant kassa, slå fonden totalt, och slå fonden minst 5 av 9 år. Visas också under **Strategier → Backtest → Indexprov**.
