@@ -200,7 +200,8 @@ def f_kort(t):
 
 
 BESLUT_KLASS = {"SÄLJ": "salj", "SÄLJ VID MÅNADSGENOMGÅNG": "manad", "BEVAKA": "bevaka",
-                "TRIMMA": "trimma", "BEHÅLL": "behall", "INFO": "info", "SAKNAR DATA": "salj"}
+                "TRIMMA": "trimma", "BEHÅLL": "behall", "INFO": "info", "SAKNAR DATA": "salj",
+                "SÄLJ SNART": "bevaka"}
 
 
 @app.template_filter("bklass")
@@ -786,7 +787,12 @@ Köpkursen anges i aktiens egen valuta. Flera köp av samma aktie läggs in som 
 
 def analysera_allt():
     df = ih.las_innehav(INNEHAV_FIL)
-    return df, ih.analysera(df, kurser(), screener_tabell())
+    try:   # rapportdatum behövs för säljdagen på innehav av typ insider
+        import signaler as sg
+        kalender = sg.rapportkalender(UTMAPP)
+    except Exception:
+        kalender = None
+    return df, ih.analysera(df, kurser(), screener_tabell(), kalender=kalender)
 
 
 @app.route("/innehav")
@@ -794,7 +800,7 @@ def innehav_sida():
     df, analys = analysera_allt()
     beslut_antal = {}
     for a in analys:
-        if a["typ"] == "momentum":
+        if a["typ"] in ("momentum", "insider"):
             beslut_antal[a["beslut"]] = beslut_antal.get(a["beslut"], 0) + 1
     k = kurser()
     kursdatum = k.index.max().date() if len(k) else None

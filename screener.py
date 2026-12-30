@@ -571,7 +571,7 @@ def skriv_html(fil: Path, idag: str, tabell, topp, saknade, analys, nya, ute, br
     if analys:
         li = []
         for a in analys:
-            varn = a["beslut"] in ("SÄLJ", "SÄLJ VID MÅNADSGENOMGÅNG", "SAKNAR DATA", "TRIMMA")
+            varn = a["beslut"] in ("SÄLJ", "SÄLJ SNART", "SÄLJ VID MÅNADSGENOMGÅNG", "SAKNAR DATA", "TRIMMA")
             orsak = "; ".join(a["signaler"] + a["manad"] + a["bevaka"])
             li.append(f"<li class='{'varning' if varn else 'ok'}'><b>{e(a['ticker'].removesuffix('.ST'))}</b> "
                       f"<span class='muted small'>({e(a['typ'])})</span> – <b>{e(a['beslut'])}</b>"
@@ -798,7 +798,13 @@ def main() -> int:
     except Exception as fel:
         print(f"Insidersignalerna kunde inte räknas: {type(fel).__name__}: {fel}", file=sys.stderr)
 
-    analys = ih.analysera(innehav_df, stangning, tabell)
+    try:   # rapportdatum behövs för säljdagen på innehav av typ insider
+        import signaler
+        kalender = signaler.rapportkalender(utmapp)
+    except Exception as fel:
+        print(f"Rapportkalendern kunde inte läsas: {type(fel).__name__}: {fel}", file=sys.stderr)
+        kalender = None
+    analys = ih.analysera(innehav_df, stangning, tabell, kalender=kalender)
     utv_rader = ih.utveckling_markdown(innehav_df, affarer_df, stangning)
     filer = skriv_rapporter(tabell, saknade, analys, utmapp, a.demo, utv_rader, guld)
     print(filer[0].read_text(encoding="utf-8"))

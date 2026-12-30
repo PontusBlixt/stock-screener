@@ -7,7 +7,7 @@ Delas av screener.py (veckokörningen) och app.py (webbsidan).
 innehav.csv ligger i utmappen (/srv/storage/screener) så att den kan redigeras
 både från webbsidan och direkt från Windows. Kolumner:
     ticker    Yahoo-ticker, t.ex. SWED-A.ST eller ADCT
-    typ       momentum | kärna | övrigt
+    typ       momentum | insider | kärna | övrigt
     kopdatum  ÅÅÅÅ-MM-DD
     kopkurs   pris per aktie i aktiens egen valuta
     antal     antal aktier
@@ -32,6 +32,14 @@ SÄLJREGLER (gäller typ "momentum"; för övriga visas signalerna bara som info
   Trimma -> TRIMMA (ersätter BEHÅLL/BEVAKA)
     - positionen är större än 1,5 gånger en jämn fördelning av momentumdelen,
       dock aldrig en gräns under MAX_ANDEL (med 10 innehav: 15 %, med 3: 50 %)
+
+INSIDER 30 (typ "insider" – aktier köpta på en guldstjärna)
+  Samma säljregel som strategin Insider 30: sälj vid första lördagskörningen minst
+  INSIDER_SALJ_EFTER_RAPPORT dagar efter första rapporten efter köpet. Saknas rapportdatum:
+  INSIDER_RESERV_DAGAR + 30 dagar efter köpet. Inga stopp-, trend- eller rankningsregler.
+    -> SÄLJ        säljdagen är nådd
+    -> SÄLJ SNART  säljdagen är inom INSIDER_VARNA_DAGAR dagar (syns i veckorapporten veckan innan)
+    -> BEHÅLL      visar säljdagen och dagar kvar
 """
 
 from __future__ import annotations
@@ -55,7 +63,12 @@ REGLER = {
     "MAX_ANDEL": 0.15,              # lägsta trimgräns (se TRIMMA nedan)
 }
 
-TYPER = ["momentum", "kärna", "övrigt"]
+TYPER = ["momentum", "insider", "kärna", "övrigt"]
+
+# Insider 30 (typ "insider"): samma säljregel som strategin Insider 30 i strategier.py
+INSIDER_SALJ_EFTER_RAPPORT = 30   # dagar efter rapporten
+INSIDER_RESERV_DAGAR = 120        # om inget rapportdatum finns: 120 + 30 dagar efter köpet
+INSIDER_VARNA_DAGAR = 7           # "SÄLJ SNART" en vecka innan
 KOLUMNER = ["ticker", "typ", "kopdatum", "kopkurs", "antal", "valuta", "notering"]
 
 
@@ -143,10 +156,54 @@ def _avk(s: pd.Series, bak: int, hoppa: int = 0) -> float:
     return s.iloc[-1 - hoppa] / s.iloc[-1 - bak] - 1
 
 
+def insider_saljdag(ticker: str, kopdatum, kalender: dict | None) -> tuple[dt.date, dt.date | None]:
+    """(säljdag, rapportdatum) för ett Insider 30-innehav. Säljdagen är den första lördagen minst
+    INSIDER_SALJ_EFTER_RAPPORT dagar efter första rapporten efter köpet (veckokörningen sker på lördagar)."""
+    kop = pd.Timestamp(kopdatum).normalize()
+    rap = None
+    if kalender:
+        import screener as sc   # sent, för att undvika cirkulär import
+        rd = kalender.get(sc.bolagsnyckel(ticker))
+        if rd is not None and len(rd):
+            i = np.searchsorted(rd, np.datetime64(kop.date(), "D"), side="right")
+            if i < len(rd) and (pd.Timestamp(rd[i]) - kop).days <= INSIDER_RESERV_DAGAR:
+                rap = pd.Timestamp(rd[i])
+    tidigast = (rap if rap is not None else kop + pd.Timedelta(days=INSIDER_RESERV_DAGAR)) \
+        + pd.Timedelta(days=INSIDER_SALJ_EFTER_RAPPORT)
+    lordag = tidigast + pd.Timedelta(days=(5 - tidigast.weekday()) % 7)
+    return lordag.date(), (rap.date() if rap is not None else None)
+
+
+def _insider_beslut(a: dict, kalender: dict | None, idag: dt.date) -> None:
+    """Ersätter momentumreglerna med Insider 30-regeln för ett innehav av typ insider."""
+    a["signaler"], a["manad"], a["bevaka"] = [], [], []
+    if pd.isna(a["kopdatum"]):
+        a["bevaka"].append("köpdatum saknas – kan inte räkna säljdag")
+        a["beslut"] = "BEVAKA"
+        return
+    salj, rap = insider_saljdag(a["ticker"], a["kopdatum"], kalender)
+    a["insider_rapport"], a["insider_saljdag"] = rap, salj
+    a["insider_dagar_kvar"] = (salj - idag).days
+    grund = (f"rapport {rap:%Y-%m-%d} + {INSIDER_SALJ_EFTER_RAPPORT} dagar" if rap
+             else f"rapportdatum saknas – {INSIDER_RESERV_DAGAR + INSIDER_SALJ_EFTER_RAPPORT} dagar efter köpet")
+    if idag >= salj:
+        a["signaler"].append(f"Insider 30: säljdagen {salj:%Y-%m-%d} är nådd ({grund})")
+        a["beslut"] = "SÄLJ"
+    elif a["insider_dagar_kvar"] <= INSIDER_VARNA_DAGAR:
+        a["bevaka"].append(f"Insider 30: säljs lördag {salj:%Y-%m-%d}, om {a['insider_dagar_kvar']} dagar ({grund})")
+        a["beslut"] = "SÄLJ SNART"
+    else:
+        a["bevaka"].append(f"Insider 30: säljs lördag {salj:%Y-%m-%d}, om {a['insider_dagar_kvar']} dagar ({grund})")
+        a["beslut"] = "BEHÅLL"
+
+
 def analysera(innehav: pd.DataFrame, kurser: pd.DataFrame, screener: pd.DataFrame | None,
-              regler: dict | None = None) -> list[dict]:
+              regler: dict | None = None, kalender: dict | None = None,
+              idag: dt.date | None = None) -> list[dict]:
     """Räknar fram nyckeltal och säljsignaler för varje innehav.
-    regler: andra värden än REGLER (används av strategiportföljerna i strategier.py)."""
+    regler: andra värden än REGLER (används av strategiportföljerna i strategier.py).
+    kalender: rapportdatum per bolag (signaler.rapportkalender) – behövs för typ insider."""
+    idag = idag or dt.date.today()
     r = {**REGLER, **(regler or {})}
     rank = {}
     if screener is not None and len(screener):
@@ -268,6 +325,8 @@ def analysera(innehav: pd.DataFrame, kurser: pd.DataFrame, screener: pd.DataFram
         if a["typ"] != "momentum":
             b = "INFO"  # kärna/övrigt styrs inte av momentumreglerna
         a["beslut"] = b
+        if a["typ"] == "insider":
+            _insider_beslut(a, kalender, idag)
     return ut
 
 

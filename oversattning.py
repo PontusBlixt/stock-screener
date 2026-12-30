@@ -72,7 +72,7 @@ ORD: dict[str, str] = {
 
     # --- Beslut och typer -------------------------------------------------------------------------
     "BEHÅLL": "HOLD", "SÄLJ": "SELL", "BEVAKA": "WATCH", "TRIMMA": "TRIM", "KÖP": "BUY", "KOLLA": "CHECK",
-    "KÖPLÄGE": "BUY ZONE", "INTE KÖPLÄGE": "NOT A BUY", "SÄLJ VID MÅNADSGENOMGÅNG": "SELL AT MONTHLY REVIEW",
+    "KÖPLÄGE": "BUY ZONE", "INTE KÖPLÄGE": "NOT A BUY", "SÄLJ VID MÅNADSGENOMGÅNG": "SELL AT MONTHLY REVIEW", "SÄLJ SNART": "SELL SOON",
     "SAKNAR DATA": "NO DATA", "Bevaka": "Watch", "Trimma": "Trim", "Sälj vid månadsgenomgång": "Sell at monthly review",
     "behåll": "hold", "Kärna": "Core", "kärna": "core", "Övrigt": "Other", "övrigt": "other", "Momentum": "Momentum",
     "momentum": "momentum", "(kärna)": "(core)", "(övrigt)": "(other)", "(momentum)": "(momentum)",
@@ -351,6 +351,10 @@ ORD: dict[str, str] = {
 }
 
 MONSTER: dict[str, str] = {
+    # --- Insider 30-innehav (innehav.py) ---
+    "Insider 30: säljs lördag {}, om {} dagar (rapport {} + 30 dagar)":
+        "Insider 30: sell on Saturday {}, in {} days (report {} + 30 days)",
+    "Insider 30: säljdagen {} är nådd (rapport {} + 30 dagar)": "Insider 30: sell date {} reached (report {} + 30 days)",
     # --- Sidtitlar ---
     "{} · Screener": "{} · Screener",
     "Sälj {} · Screener": "Sell {} · Screener",
