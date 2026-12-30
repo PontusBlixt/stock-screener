@@ -787,11 +787,8 @@ Köpkursen anges i aktiens egen valuta. Flera köp av samma aktie läggs in som 
 
 def analysera_allt():
     df = ih.las_innehav(INNEHAV_FIL)
-    try:   # rapportdatum behövs för säljdagen på innehav av typ insider
-        import signaler as sg
-        kalender = sg.rapportkalender(UTMAPP)
-    except Exception:
-        kalender = None
+    # rapportdatum behövs för säljdagen på innehav av typ insider – cachad tills historik.csv ändras
+    kalender = _rapportkalender() if (df["typ"] == "insider").any() else None
     return df, ih.analysera(df, kurser(), screener_tabell(), kalender=kalender)
 
 
